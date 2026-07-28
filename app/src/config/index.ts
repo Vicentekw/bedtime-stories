@@ -19,3 +19,4 @@ export const SLEEP_TIMER_OPTIONS = [5, 10, 15, 30];
 // 主题
 export { theme } from './theme';
 export type { Theme } from './theme';
+export { CATEGORY_COLOR } from './theme';

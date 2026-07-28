@@ -66,7 +66,12 @@ export function StoryCard({
 
   return (
     <Pressable
-      style={[styles.card, isLarge ? styles.cardLarge : { width: cardWidth }, style]}
+      style={({ pressed }) => [
+        styles.card,
+        isLarge ? styles.cardLarge : { width: cardWidth },
+        pressed && styles.cardPressed,
+        style,
+      ]}
       onPress={onPress}
     >
       {/* 封面区 */}
@@ -126,6 +131,10 @@ const styles = StyleSheet.create({
   },
   cardLarge: {
     width: '100%',
+  },
+  cardPressed: {
+    transform: [{ scale: 0.97 }],
+    opacity: 0.92,
   },
   coverWrap: {
     width: '100%',

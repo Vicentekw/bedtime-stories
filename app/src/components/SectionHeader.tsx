@@ -11,14 +11,18 @@ interface SectionHeaderProps {
   onMore?: () => void;
   /** 左侧 emoji 图标 */
   emoji?: string;
+  /** emoji 强调色（如按分类配色），不传则用主题主色 */
+  accentColor?: string;
 }
 
 /** 区块标题：左侧 emoji + 标题，右侧可选"查看更多 >" */
-export function SectionHeader({ title, moreText, onMore, emoji }: SectionHeaderProps) {
+export function SectionHeader({ title, moreText, onMore, emoji, accentColor }: SectionHeaderProps) {
   return (
     <View style={styles.wrap}>
       <View style={styles.left}>
-        {emoji ? <Text style={styles.emoji}>{emoji}</Text> : null}
+        {emoji ? (
+          <Text style={[styles.emoji, accentColor ? { color: accentColor } : null]}>{emoji}</Text>
+        ) : null}
         <Text style={styles.title}>{title}</Text>
       </View>
       {moreText ? (

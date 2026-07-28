@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { theme, API_BASE_URL } from '@/config';
+import { theme, API_BASE_URL, CATEGORY_COLOR } from '@/config';
 import { GradientBackground } from '@/components/GradientBackground';
 import { StoryCard } from '@/components/StoryCard';
 import { SectionHeader } from '@/components/SectionHeader';
@@ -174,6 +174,7 @@ export default function HomeScreen({ navigation }: any) {
               <SectionHeader
                 title={childName ? `${childName}可能喜欢` : '宝贝可能喜欢'}
                 emoji="✨"
+                accentColor={CATEGORY_COLOR[likedCategory]}
                 moreText="更多故事 >"
                 onMore={() => navigation.navigate('StoryLibrary')}
               />

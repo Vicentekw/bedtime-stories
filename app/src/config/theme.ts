@@ -102,3 +102,15 @@ export const theme = {
 };
 
 export type Theme = typeof theme;
+
+/**
+ * 分类主题色映射：供"宝贝可能喜欢"等区块按分类配色（标题装饰色/小圆点等）。
+ * 与 StoryCard 的 CATEGORY_VARIANT 同步，保持视觉一致。
+ */
+export const CATEGORY_COLOR: Record<string, string> = {
+  动物: theme.colors.mint,
+  冒险: theme.colors.blue,
+  奇幻: theme.colors.peach,
+  生活: theme.colors.lemon,
+  科普: theme.colors.primary,
+};

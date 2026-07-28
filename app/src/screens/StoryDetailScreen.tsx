@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -64,6 +65,54 @@ export default function StoryDetailScreen({ route }: any) {
 
   // ---- 夜间模式 ----
   const [nightMode, setNightMode] = useState(false);
+
+  // ---- 控制栏自动隐藏（朗读中 3 秒无操作淡出，点击页面唤回）----
+  const controlsOpacity = useRef(new Animated.Value(1)).current;
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const IDLE_MS = 3000;
+  const HIDDEN_OPACITY = 0.15;
+
+  /** 唤醒控制栏（opacity=1）并重置空闲计时 */
+  const wakeControls = useCallback(() => {
+    Animated.timing(controlsOpacity, {
+      toValue: 1,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = null;
+  }, [controlsOpacity]);
+
+  /** 启动空闲计时（仅朗读中调用），到点淡出 */
+  const scheduleIdleHide = useCallback(() => {
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => {
+      Animated.timing(controlsOpacity, {
+        toValue: HIDDEN_OPACITY,
+        duration: 400,
+        useNativeDriver: true,
+      }).start();
+    }, IDLE_MS);
+  }, [controlsOpacity]);
+
+  // 朗读状态变化：开始朗读即启动空闲隐藏；停止则唤醒并清计时
+  useEffect(() => {
+    if (playing) {
+      scheduleIdleHide();
+    } else {
+      wakeControls();
+    }
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
+  }, [playing, scheduleIdleHide, wakeControls]);
+
+  // 卸载清计时
+  useEffect(() => {
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
+  }, []);
 
   // ---- 朗读设置 ----
   const [speed, setSpeed] = useState(DEFAULT_TTS_SPEED);
@@ -346,7 +395,11 @@ export default function StoryDetailScreen({ route }: any) {
             setCurrentPage(idx);
             reportProgress(idx);
           }
+          // 翻页/滑动即唤醒控制栏
+          wakeControls();
         }}
+        // 点击页面区唤回淡出的控制栏
+        onStartShouldSetResponder={() => { wakeControls(); return false; }}
       >
         {pages.map((page, i) => (
           <View key={page.id} style={styles.page}>
@@ -385,61 +438,67 @@ export default function StoryDetailScreen({ route }: any) {
         ))}
       </ScrollView>
 
-      {/* 睡眠定时器（控制栏上方） */}
-      <SleepTimer
-        active={sleepMinutes !== null}
-        minutes={sleepMinutes}
-        remainingSec={sleepRemaining}
-        onSelect={startSleepTimer}
-        onCancel={clearSleepTimer}
-        nightMode={nightMode}
-      />
+      {/* 睡眠定时器 + 控制栏（朗读中 3 秒无操作自动淡出，点击页面区唤回） */}
+      <Animated.View
+        style={[styles.controlsLayer, { opacity: controlsOpacity }]}
+        pointerEvents="box-none"
+      >
+        {/* 睡眠定时器（控制栏上方） */}
+        <SleepTimer
+          active={sleepMinutes !== null}
+          minutes={sleepMinutes}
+          remainingSec={sleepRemaining}
+          onSelect={startSleepTimer}
+          onCancel={clearSleepTimer}
+          nightMode={nightMode}
+        />
 
-      {/* 播放控制条 */}
-      <View style={[styles.controlBar, nightMode && styles.controlBarNight]}>
-        <Pressable
-          style={[styles.ctrlBtn, nightMode && styles.ctrlBtnNight]}
-          onPress={() => setShowSettings(true)}
-          hitSlop={4}
-        >
-          <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>⚙️ 设置</Text>
-        </Pressable>
+        {/* 播放控制条 */}
+        <View style={[styles.controlBar, nightMode && styles.controlBarNight]}>
+          <Pressable
+            style={[styles.ctrlBtn, nightMode && styles.ctrlBtnNight]}
+            onPress={() => { setShowSettings(true); wakeControls(); }}
+            hitSlop={4}
+          >
+            <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>⚙️ 设置</Text>
+          </Pressable>
 
-        <Pressable
-          style={[styles.ctrlBtn, currentPage === 0 && styles.ctrlBtnDisabled, nightMode && styles.ctrlBtnNight]}
-          onPress={goPrev}
-          disabled={currentPage === 0}
-        >
-          <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>◀ 上一页</Text>
-        </Pressable>
+          <Pressable
+            style={[styles.ctrlBtn, currentPage === 0 && styles.ctrlBtnDisabled, nightMode && styles.ctrlBtnNight]}
+            onPress={() => { goPrev(); wakeControls(); }}
+            disabled={currentPage === 0}
+          >
+            <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>◀ 上一页</Text>
+          </Pressable>
 
-        <Pressable
-          style={[styles.playBtn, playing && styles.stopBtn]}
-          onPress={playing ? stopPlay : startPlay}
-        >
-          <Text style={styles.playText}>{playing ? '⏸ 停止' : '▶ 朗读'}</Text>
-        </Pressable>
+          <Pressable
+            style={[styles.playBtn, playing && styles.stopBtn]}
+            onPress={() => { (playing ? stopPlay : startPlay)(); wakeControls(); }}
+          >
+            <Text style={styles.playText}>{playing ? '⏸ 停止' : '▶ 朗读'}</Text>
+          </Pressable>
 
-        <Pressable
-          style={[
-            styles.ctrlBtn,
-            currentPage === pages.length - 1 && styles.ctrlBtnDisabled,
-            nightMode && styles.ctrlBtnNight,
-          ]}
-          onPress={goNext}
-          disabled={currentPage === pages.length - 1}
-        >
-          <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>下一页 ▶</Text>
-        </Pressable>
+          <Pressable
+            style={[
+              styles.ctrlBtn,
+              currentPage === pages.length - 1 && styles.ctrlBtnDisabled,
+              nightMode && styles.ctrlBtnNight,
+            ]}
+            onPress={() => { goNext(); wakeControls(); }}
+            disabled={currentPage === pages.length - 1}
+          >
+            <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>下一页 ▶</Text>
+          </Pressable>
 
-        <Pressable
-          style={[styles.ctrlBtn, showAmbient && styles.ctrlBtnActive, nightMode && styles.ctrlBtnNight]}
-          onPress={() => setShowAmbient(true)}
-          hitSlop={4}
-        >
-          <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>🎵 氛围</Text>
-        </Pressable>
-      </View>
+          <Pressable
+            style={[styles.ctrlBtn, showAmbient && styles.ctrlBtnActive, nightMode && styles.ctrlBtnNight]}
+            onPress={() => { setShowAmbient(true); wakeControls(); }}
+            hitSlop={4}
+          >
+            <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>🎵 氛围</Text>
+          </Pressable>
+        </View>
+      </Animated.View>
 
       {/* 朗读设置弹窗：语速档位 + 音色列表 */}
       <Modal visible={showSettings} transparent animationType="fade" onRequestClose={() => setShowSettings(false)}>
@@ -606,6 +665,9 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
     fontSize: theme.fontSize.xs,
     marginTop: theme.spacing.sm,
+  },
+  controlsLayer: {
+    // 包裹睡眠定时器 + 控制栏，朗读空闲时整体淡出；box-none 让点击穿透到下层
   },
   controlBar: {
     flexDirection: 'row',
