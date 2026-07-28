@@ -14,4 +14,7 @@ public class HistoryItemDto extends StoryListItemDto {
 
     /** 上次播放时间 */
     private LocalDateTime playedAt;
+
+    /** 上次朗读到的页码（0-based，用于"继续收听"恢复位置） */
+    private Integer lastPage;
 }

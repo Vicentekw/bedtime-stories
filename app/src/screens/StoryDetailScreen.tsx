@@ -31,6 +31,8 @@ export default function StoryDetailScreen({ route }: any) {
     | { storyId?: number; title?: string }
     | undefined;
   const finalStoryId = storyId ?? passedStory?.storyId;
+  /** 从首页"继续收听"等带入的初始页码（0-based），用于恢复朗读位置 */
+  const initialPage: number | undefined = route?.params?.initialPage;
 
   const scrollRef = useRef<ScrollView>(null);
   const [pages, setPages] = useState<StoryPage[]>([]);
@@ -40,6 +42,8 @@ export default function StoryDetailScreen({ route }: any) {
   const [playing, setPlaying] = useState(false);
   const [favorited, setFavorited] = useState(false);
   const [togglingFav, setTogglingFav] = useState(false);
+  /** 记录已回传给后端的最后一页，避免重复请求 */
+  const lastReportedPageRef = useRef(-1);
 
   // ---- 睡眠定时 ----
   const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
@@ -50,6 +54,17 @@ export default function StoryDetailScreen({ route }: any) {
 
   // ---- 夜间模式 ----
   const [nightMode, setNightMode] = useState(false);
+
+  /** 回传当前朗读进度到后端（去重，仅页码变化时请求） */
+  const reportProgress = useCallback(
+    (page: number) => {
+      if (!finalStoryId) return;
+      if (page === lastReportedPageRef.current) return;
+      lastReportedPageRef.current = page;
+      recordHistory(finalStoryId, undefined, page).catch(() => {});
+    },
+    [finalStoryId],
+  );
 
   /** 清理睡眠定时器 */
   const clearSleepTimer = useCallback(() => {
@@ -99,6 +114,7 @@ export default function StoryDetailScreen({ route }: any) {
       loadData(finalStoryId);
     }
     return () => {
+      // 卸载前回传最后朗读页（用 ref 里记录的最新页，避免闭包取到旧 currentPage）
       pagesSpeaker.stop();
       // 清理睡眠定时器，避免卸载后 setState / 泄漏
       if (sleepTickRef.current) clearInterval(sleepTickRef.current);
@@ -117,8 +133,19 @@ export default function StoryDetailScreen({ route }: any) {
       // 故事详情字段含 favorited（后端 listStories 标心），getStory 返回的是完整 Story 实体，无 favorited
       // 这里单独不查收藏状态，进入后由用户点按红心切换；首次默认未收藏
       setFavorited(false);
+      // 恢复朗读位置：首页"继续收听"带入的 initialPage（越界则忽略）
+      const startPage =
+        typeof initialPage === 'number' && initialPage > 0 && initialPage < pagesData.length
+          ? initialPage
+          : 0;
+      if (startPage > 0) {
+        setCurrentPage(startPage);
+        // 等 ScrollView 渲染后再滚动（下一帧）
+        requestAnimationFrame(() => scrollRef.current?.scrollTo({ x: startPage * SCREEN_WIDTH, animated: false }));
+      }
+      lastReportedPageRef.current = startPage;
       // 记录收听历史（fire-and-forget，失败静默，不影响阅读）
-      recordHistory(id).catch(() => {});
+      recordHistory(id, undefined, startPage).catch(() => {});
     } catch (e) {
       const msg = e instanceof ApiError ? e.message : '加载失败';
       Alert.alert('提示', msg);
@@ -162,7 +189,10 @@ export default function StoryDetailScreen({ route }: any) {
     setPlaying(true);
     pagesSpeaker.speak(pages, {
       onStart: () => setPlaying(true),
-      onPageChange: (i) => scrollToPage(i),
+      onPageChange: (i) => {
+        scrollToPage(i);
+        reportProgress(i);
+      },
       onComplete: () => {
         setPlaying(false);
         // 讲完自然结束，若睡眠定时还在跑一并清掉
@@ -176,20 +206,26 @@ export default function StoryDetailScreen({ route }: any) {
   const stopPlay = () => {
     pagesSpeaker.stop();
     setPlaying(false);
+    // 回传当前页进度，便于"继续收听"恢复
+    reportProgress(currentPage);
     // 手动停止不影响睡眠定时（用户可能想定时再续），保留定时
   };
 
   /** 上一页 / 下一页 */
   const goPrev = () => {
     if (currentPage > 0) {
-      if (playing) pagesSpeaker.jumpTo(currentPage - 1);
-      else scrollToPage(currentPage - 1);
+      const target = currentPage - 1;
+      if (playing) pagesSpeaker.jumpTo(target);
+      else scrollToPage(target);
+      reportProgress(target);
     }
   };
   const goNext = () => {
     if (currentPage < pages.length - 1) {
-      if (playing) pagesSpeaker.jumpTo(currentPage + 1);
-      else scrollToPage(currentPage + 1);
+      const target = currentPage + 1;
+      if (playing) pagesSpeaker.jumpTo(target);
+      else scrollToPage(target);
+      reportProgress(target);
     }
   };
 
@@ -265,7 +301,10 @@ export default function StoryDetailScreen({ route }: any) {
         scrollEventThrottle={16}
         onScroll={(e) => {
           const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-          if (idx !== currentPage) setCurrentPage(idx);
+          if (idx !== currentPage) {
+            setCurrentPage(idx);
+            reportProgress(idx);
+          }
         }}
       >
         {pages.map((page, i) => (

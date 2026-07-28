@@ -138,13 +138,17 @@ export function getFavorites(params: {
 
 // ---------- 收听历史 ----------
 
-/** 记录打开故事（进入详情页时调用，更新最近听过时间） */
+/** 记录打开故事/朗读进度（进入详情页或停止朗读时调用，更新最近听过时间 + 上次页码） */
 export function recordHistory(
   storyId: number,
   childId?: number,
+  page?: number,
 ): Promise<void> {
+  const params: Record<string, number> = {};
+  if (childId) params.childId = childId;
+  if (page !== undefined) params.page = page;
   return request.post(`/stories/${storyId}/history`, null, {
-    params: childId ? { childId } : undefined,
+    params: Object.keys(params).length ? params : undefined,
   });
 }
 

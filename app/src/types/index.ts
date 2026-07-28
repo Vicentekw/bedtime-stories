@@ -123,7 +123,9 @@ export interface FavoriteToggleResponse {
   favorited: boolean;
 }
 
-/** 收听历史列表项（继承故事列表项，额外带播放时间） */
+/** 收听历史列表项（继承故事列表项，额外带播放时间与上次页码） */
 export interface HistoryItem extends StoryListItem {
   playedAt: string;
+  /** 上次朗读到的页码（0-based，用于"继续收听"恢复位置） */
+  lastPage?: number;
 }

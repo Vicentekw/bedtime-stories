@@ -26,6 +26,9 @@ public class PlayHistory implements Serializable {
     /** 已播放时长（秒） */
     private Integer durationPlayed;
 
+    /** 上次朗读到的页码（0-based，用于"继续收听"恢复位置） */
+    private Integer lastPage;
+
     /** 播放时间 */
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime playedAt;

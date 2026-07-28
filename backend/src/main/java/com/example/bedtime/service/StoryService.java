@@ -299,9 +299,9 @@ public class StoryService {
         return PageResult.of(list, pageResult.getTotal(), (long) page, (long) size);
     }
 
-    /** 记录打开故事（进入详情页时调用） */
-    public void recordHistory(Long storyId, Long childId) {
-        playHistoryService.recordOpen(storyId, childId);
+    /** 记录打开故事/朗读进度（进入详情页或停止朗读时调用） */
+    public void recordHistory(Long storyId, Long childId, Integer page) {
+        playHistoryService.recordOpen(storyId, childId, page);
     }
 
     /** 收听历史列表（分页，按 played_at 倒序） */

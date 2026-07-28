@@ -92,11 +92,12 @@ public class StoryController {
         return Result.success(storyService.listHistory(page, size));
     }
 
-    /** 记录打开故事（进入详情页时调用，upsert played_at） */
+    /** 记录打开故事/朗读进度（进入详情页或停止朗读时调用，upsert played_at + last_page） */
     @PostMapping("/{id:[0-9]+}/history")
     public Result<Void> recordHistory(@PathVariable Long id,
-                                      @RequestParam(required = false) Long childId) {
-        storyService.recordHistory(id, childId);
+                                      @RequestParam(required = false) Long childId,
+                                      @RequestParam(required = false) Integer page) {
+        storyService.recordHistory(id, childId, page);
         return Result.success(null);
     }
 }

@@ -108,6 +108,7 @@ CREATE TABLE `play_history` (
     `child_id`        BIGINT            DEFAULT NULL COMMENT '儿童档案 ID',
     `story_id`        BIGINT   NOT NULL COMMENT '故事 ID',
     `duration_played` INT               DEFAULT 0 COMMENT '已播放时长（秒）',
+    `last_page`       INT               DEFAULT 0 COMMENT '上次朗读页码（0-based）',
     `played_at`       DATETIME          DEFAULT CURRENT_TIMESTAMP COMMENT '播放时间',
     `create_time`     DATETIME          DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time`     DATETIME          DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
