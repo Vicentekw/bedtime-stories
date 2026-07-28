@@ -22,7 +22,7 @@ import { DEFAULT_TTS_SPEED } from '@/config';
 import { ApiError } from '@/utils/request';
 import type { StoryPage, Story } from '@/types';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function StoryDetailScreen({ route }: any) {
   const storyId: number | undefined = route?.params?.storyId;
@@ -255,9 +255,10 @@ export default function StoryDetailScreen({ route }: any) {
         </Pressable>
       </View>
 
-      {/* 绘本翻页区 */}
+      {/* 绘本翻页区（flex:1 自动占据 header 与底部控件之间的剩余空间，避免被遮挡） */}
       <ScrollView
         ref={scrollRef}
+        style={styles.pageScroll}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
@@ -396,9 +397,12 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.sm,
     marginTop: 2,
   },
+  pageScroll: {
+    flex: 1, // 占据 header 与底部控件之间的剩余空间
+  },
   page: {
     width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT - 180,
+    flex: 1, // 高度跟随 ScrollView 视口，避免被底部控件遮挡
     padding: theme.spacing.lg,
     alignItems: 'center',
   },
