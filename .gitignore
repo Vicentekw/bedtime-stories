@@ -1,9 +1,18 @@
 # === 后端与基础设施 ===
 .env
+.env.production
 backend/.env
 backend/target/
 backend/logs/
 *.log
+# 本地导出的业务数据（含真实用户数据，不入库）
+backend/data-seed.sql
+
+# === Docker 部署产物（线上生成，不入库）===
+volumes/
+nginx/certs/
+*.pem
+*.key
 
 # === Spring Boot ===
 backend/HELP.md

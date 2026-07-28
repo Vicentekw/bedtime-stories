@@ -1,6 +1,13 @@
 -- ============================================
 -- 晚安故事 · 数据库初始化脚本
 -- 适用 MySQL 8.0
+--
+-- ⚠️ 安全提示：
+--   1) 本脚本含 DROP TABLE IF EXISTS，会清空同名表数据。
+--   2) Docker 首次启动（空库）自动执行，无害；
+--      已运行库切勿手动重跑，否则会丢失全部数据。
+--   3) 如需重建表结构，请先备份：
+--      docker exec bedtime-mysql mysqldump -u root -p bedtime_db > backup.sql
 -- ============================================
 
 CREATE DATABASE IF NOT EXISTS bedtime_db

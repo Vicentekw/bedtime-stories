@@ -1,0 +1,15 @@
+# 不打进镜像：构建产物、本地密钥、本地图片数据、日志、IDE 文件
+target/
+.env
+logs/
+*.log
+storage/
+HELP.md
+.mvn/
+mvnw
+mvnw.cmd
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

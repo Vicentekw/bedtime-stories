@@ -1,0 +1,27 @@
+# 根 .dockerignore —— 控制 build context 大小
+# App 前端不打进后端镜像
+app/
+# Git 历史
+.git/
+# 本地数据卷与密钥（绝不可进镜像）
+.env
+.env.production
+backend/.env
+volumes/
+backend/storage/
+backend/target/
+backend/logs/
+*.log
+# 证书（线上生成，不入库不入镜像）
+nginx/certs/
+volumes/certs/
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+# 本地文档草稿
+*.md.bak

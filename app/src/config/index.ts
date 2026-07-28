@@ -3,10 +3,12 @@
  */
 
 // 后端 API 地址
-// - 安卓模拟器访问本机后端用 10.0.2.2
-// - 真机（Expo Go 扫码）与电脑同 WiFi 时用电脑局域网 IP，例如 http://192.168.0.38:8080
-// - 线上部署时改为你的域名 https://your-domain.com
-export const API_BASE_URL = 'http://192.168.0.38:8080/api';
+// - 开发：默认用局域网 IP（真机 Expo Go 扫码与电脑同 WiFi）
+//   安卓模拟器访问本机后端改用 10.0.2.2
+// - 线上：EAS 构建时注入 EXPO_PUBLIC_API_URL 环境变量指向部署域名
+//   例：https://your-domain.com/api（见 app/eas.json 的 env 配置）
+export const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL || 'http://192.168.0.38:8080/api';
 
 // 默认 TTS 语速
 export const DEFAULT_TTS_SPEED = 0.9;
