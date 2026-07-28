@@ -120,6 +120,8 @@ export function splitParagraphs(text: string): string[] {
 /** 按页朗读配置 */
 export interface SpeakPagesOptions {
   speed?: number;
+  /** 指定音色 identifier（来自 Speech.getAvailableVoicesAsync），不传用系统默认 */
+  voice?: string;
   onStart?: () => void;
   onComplete?: () => void;
   onError?: (e: any) => void;
@@ -140,6 +142,7 @@ class PagesSpeaker {
   private pages: PageLike[] = [];
   private currentIndex = 0;
   private speed = DEFAULT_TTS_SPEED;
+  private voice: string | undefined = undefined;
   private options: SpeakPagesOptions = {};
   private isSpeaking = false;
 
@@ -148,6 +151,7 @@ class PagesSpeaker {
     this.pages = pages;
     this.currentIndex = 0;
     this.speed = options.speed ?? DEFAULT_TTS_SPEED;
+    this.voice = options.voice;
     this.options = options;
     this.isSpeaking = true;
     options.onStart?.();
@@ -167,6 +171,7 @@ class PagesSpeaker {
       language: 'zh-CN',
       rate: this.speed,
       pitch: 1.0,
+      voice: this.voice,
       onDone: () => {
         if (!this.isSpeaking) return;
         this.currentIndex++;
@@ -195,6 +200,13 @@ class PagesSpeaker {
    */
   setSpeed(speed: number) {
     this.speed = speed;
+  }
+
+  /**
+   * 运行时切换音色（不中断当前朗读，下一段起生效）。
+   */
+  setVoice(voice: string | undefined) {
+    this.voice = voice;
   }
 
   stop() {

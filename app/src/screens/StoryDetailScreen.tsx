@@ -9,18 +9,28 @@ import {
   Dimensions,
   ActivityIndicator,
   Alert,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Speech from 'expo-speech';
 import { theme, SLEEP_TIMER_OPTIONS } from '@/config';
 import { API_BASE_URL } from '@/config';
 import { GradientBackground } from '@/components/GradientBackground';
 import SleepTimer from '@/components/SleepTimer';
+import AmbientSound from '@/components/AmbientSound';
 import { getStoryPages, getStory, toggleFavorite, recordHistory } from '@/api';
 import { pagesSpeaker } from '@/utils/tts';
 import { DEFAULT_TTS_SPEED } from '@/config';
 import { ApiError } from '@/utils/request';
 import type { StoryPage, Story } from '@/types';
+
+/** 语速档位 */
+const SPEED_OPTIONS = [
+  { label: '慢', value: 0.7 },
+  { label: '正常', value: 0.9 },
+  { label: '快', value: 1.1 },
+];
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -55,6 +65,33 @@ export default function StoryDetailScreen({ route }: any) {
   // ---- 夜间模式 ----
   const [nightMode, setNightMode] = useState(false);
 
+  // ---- 朗读设置 ----
+  const [speed, setSpeed] = useState(DEFAULT_TTS_SPEED);
+  const [voice, setVoice] = useState<string | undefined>(undefined);
+  const [voices, setVoices] = useState<Speech.Voice[]>([]);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showAmbient, setShowAmbient] = useState(false);
+  /** speed 的 ref，供 useCallback 内的睡眠定时放缓/恢复读取最新值，避免依赖重建 */
+  const speedRef = useRef(DEFAULT_TTS_SPEED);
+  useEffect(() => {
+    speedRef.current = speed;
+    // 运行中改语速立即生效（下页起）
+    pagesSpeaker.setSpeed(speed);
+  }, [speed]);
+  useEffect(() => {
+    pagesSpeaker.setVoice(voice);
+  }, [voice]);
+
+  // 加载设备可用中文音色（用于音色选择）
+  useEffect(() => {
+    Speech.getAvailableVoicesAsync()
+      .then((all) => {
+        const zh = all.filter((v) => v.language.startsWith('zh'));
+        setVoices(zh);
+      })
+      .catch(() => {});
+  }, []);
+
   /** 回传当前朗读进度到后端（去重，仅页码变化时请求） */
   const reportProgress = useCallback(
     (page: number) => {
@@ -75,9 +112,9 @@ export default function StoryDetailScreen({ route }: any) {
     setSleepMinutes(null);
     setSleepRemaining(0);
     sleepEndAtRef.current = 0;
-    // 恢复正常语速
+    // 恢复用户语速
     if (speedSlowedRef.current) {
-      pagesSpeaker.setSpeed(DEFAULT_TTS_SPEED);
+      pagesSpeaker.setSpeed(speedRef.current);
       speedSlowedRef.current = false;
     }
   }, []);
@@ -94,9 +131,9 @@ export default function StoryDetailScreen({ route }: any) {
     sleepTickRef.current = setInterval(() => {
       const remain = Math.max(0, Math.round((sleepEndAtRef.current - Date.now()) / 1000));
       setSleepRemaining(remain);
-      // 最后 60 秒放缓语速
+      // 最后 60 秒放缓语速（相对用户语速 ×0.78）
       if (remain <= 60 && remain > 0 && !speedSlowedRef.current) {
-        pagesSpeaker.setSpeed(0.7);
+        pagesSpeaker.setSpeed(speedRef.current * 0.78);
         speedSlowedRef.current = true;
       }
       if (remain <= 0) {
@@ -187,7 +224,11 @@ export default function StoryDetailScreen({ route }: any) {
   const startPlay = () => {
     if (pages.length === 0) return;
     setPlaying(true);
+    pagesSpeaker.setSpeed(speedRef.current);
+    pagesSpeaker.setVoice(voice);
     pagesSpeaker.speak(pages, {
+      speed: speedRef.current,
+      voice,
       onStart: () => setPlaying(true),
       onPageChange: (i) => {
         scrollToPage(i);
@@ -357,6 +398,14 @@ export default function StoryDetailScreen({ route }: any) {
       {/* 播放控制条 */}
       <View style={[styles.controlBar, nightMode && styles.controlBarNight]}>
         <Pressable
+          style={[styles.ctrlBtn, nightMode && styles.ctrlBtnNight]}
+          onPress={() => setShowSettings(true)}
+          hitSlop={4}
+        >
+          <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>⚙️ 设置</Text>
+        </Pressable>
+
+        <Pressable
           style={[styles.ctrlBtn, currentPage === 0 && styles.ctrlBtnDisabled, nightMode && styles.ctrlBtnNight]}
           onPress={goPrev}
           disabled={currentPage === 0}
@@ -382,7 +431,74 @@ export default function StoryDetailScreen({ route }: any) {
         >
           <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>下一页 ▶</Text>
         </Pressable>
+
+        <Pressable
+          style={[styles.ctrlBtn, showAmbient && styles.ctrlBtnActive, nightMode && styles.ctrlBtnNight]}
+          onPress={() => setShowAmbient(true)}
+          hitSlop={4}
+        >
+          <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>🎵 氛围</Text>
+        </Pressable>
       </View>
+
+      {/* 朗读设置弹窗：语速档位 + 音色列表 */}
+      <Modal visible={showSettings} transparent animationType="fade" onRequestClose={() => setShowSettings(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => setShowSettings(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <Text style={styles.modalTitle}>朗读设置</Text>
+
+            {/* 语速 */}
+            <Text style={styles.modalLabel}>语速</Text>
+            <View style={styles.optionRow}>
+              {SPEED_OPTIONS.map((opt) => (
+                <Pressable
+                  key={opt.value}
+                  style={[styles.optionPill, speed === opt.value && styles.optionPillActive]}
+                  onPress={() => setSpeed(opt.value)}
+                >
+                  <Text style={[styles.optionText, speed === opt.value && styles.optionTextActive]}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {/* 音色 */}
+            <Text style={styles.modalLabel}>音色</Text>
+            {voices.length === 0 ? (
+              <Text style={styles.modalHint}>设备暂无可用中文音色，将使用系统默认。</Text>
+            ) : (
+              <ScrollView style={styles.voiceList} persistentScrollbar>
+                <Pressable
+                  style={[styles.voiceItem, voice === undefined && styles.voiceItemActive]}
+                  onPress={() => setVoice(undefined)}
+                >
+                  <Text style={[styles.voiceName, voice === undefined && styles.voiceNameActive]}>系统默认</Text>
+                </Pressable>
+                {voices.map((v) => (
+                  <Pressable
+                    key={v.identifier}
+                    style={[styles.voiceItem, voice === v.identifier && styles.voiceItemActive]}
+                    onPress={() => setVoice(v.identifier)}
+                  >
+                    <Text style={[styles.voiceName, voice === v.identifier && styles.voiceNameActive]} numberOfLines={1}>
+                      {v.name}{'\n'}
+                      <Text style={styles.voiceLang}>{v.language}</Text>
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+
+            <Pressable style={styles.modalCloseBtn} onPress={() => setShowSettings(false)}>
+              <Text style={styles.modalCloseText}>完成</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* 氛围音弹窗（AmbientSound 持久挂载，仅切换可见性，避免关闭即停音） */}
+      <AmbientSound visible={showAmbient} nightMode={nightMode} onClose={() => setShowAmbient(false)} />
       </SafeAreaView>
     </GradientBackground>
   );
@@ -530,6 +646,115 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.cardBorder,
   },
   playText: {
+    color: '#FFFFFF',
+    fontSize: theme.fontSize.md,
+    fontWeight: '700',
+  },
+  ctrlBtnActive: {
+    backgroundColor: theme.colors.accentSoft,
+    borderColor: theme.colors.accent,
+  },
+
+  // ===== 朗读设置 Modal =====
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15,10,30,0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: theme.spacing.lg,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: theme.colors.cardSolid,
+    borderRadius: theme.radius.card,
+    padding: theme.spacing.lg,
+    ...theme.shadows.card,
+  },
+  modalTitle: {
+    color: theme.colors.text,
+    fontSize: theme.fontSize.xl,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: theme.spacing.md,
+  },
+  modalLabel: {
+    color: theme.colors.textSecondary,
+    fontSize: theme.fontSize.sm,
+    fontWeight: '600',
+    marginTop: theme.spacing.sm,
+    marginBottom: theme.spacing.xs,
+  },
+  modalHint: {
+    color: theme.colors.textMuted,
+    fontSize: theme.fontSize.xs,
+    marginBottom: theme.spacing.sm,
+  },
+  optionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  optionPill: {
+    flex: 1,
+    marginHorizontal: 4,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.card,
+    borderWidth: 1,
+    borderColor: theme.colors.cardBorder,
+    alignItems: 'center',
+  },
+  optionPillActive: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  optionText: {
+    color: theme.colors.text,
+    fontSize: theme.fontSize.sm,
+    fontWeight: '600',
+  },
+  optionTextActive: {
+    color: '#FFFFFF',
+  },
+  voiceList: {
+    maxHeight: 220,
+    marginBottom: theme.spacing.sm,
+  },
+  voiceItem: {
+    paddingVertical: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.radius.md,
+    marginBottom: 6,
+    backgroundColor: theme.colors.card,
+    borderWidth: 1,
+    borderColor: theme.colors.cardBorder,
+  },
+  voiceItemActive: {
+    backgroundColor: theme.colors.accentSoft,
+    borderColor: theme.colors.accent,
+  },
+  voiceName: {
+    color: theme.colors.text,
+    fontSize: theme.fontSize.sm,
+    fontWeight: '500',
+  },
+  voiceNameActive: {
+    color: '#E67E00',
+    fontWeight: '700',
+  },
+  voiceLang: {
+    fontSize: theme.fontSize.xs,
+    color: theme.colors.textMuted,
+    fontWeight: '400',
+  },
+  modalCloseBtn: {
+    marginTop: theme.spacing.sm,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.radius.pill,
+    backgroundColor: theme.colors.primary,
+    alignItems: 'center',
+  },
+  modalCloseText: {
     color: '#FFFFFF',
     fontSize: theme.fontSize.md,
     fontWeight: '700',
