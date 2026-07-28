@@ -1,0 +1,73 @@
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /api
+
+spring:
+  application:
+    name: bedtime-stories
+
+  # 数据源
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:bedtime_db}?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:123456}
+
+  # Redis
+  redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    timeout: 5000ms
+
+  # Jackson
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+
+# MyBatis-Plus
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# 业务配置
+bedtime:
+  jwt:
+    secret: ${JWT_SECRET:bedtime-stories-secret-key-please-change-in-production-2024}
+    expiration: ${JWT_EXPIRATION:86400000}   # 24h
+  ai:
+    api-url: ${AI_API_URL:}
+    api-key: ${AI_API_KEY:}
+    model: ${AI_MODEL:qwen-turbo}
+    image-enabled: ${AI_IMAGE_ENABLED:false}
+    image-api-url: ${AI_IMAGE_API_URL:https://api.minimaxi.com/v1/image_generation}
+    image-model: ${AI_IMAGE_MODEL:image-01}
+  baidu:
+    asr-api-key: ${BAIDU_API_KEY:}
+    asr-secret-key: ${BAIDU_SECRET_KEY:}
+    asr-url: ${BAIDU_ASR_URL:https://vop.baidu.com/server_api}
+    token-url: ${BAIDU_TOKEN_URL:https://aip.baidubce.com/oauth/2.0/token}
+  tts:
+    api-url: ${TTS_API_URL:}
+    api-key: ${TTS_API_KEY:}
+  storage:
+    type: ${STORAGE_TYPE:LOCAL}
+    local-dir: ${STORAGE_LOCAL_DIR:storage/images}
+    public-url-prefix: ${STORAGE_PUBLIC_URL_PREFIX:/images}
+    oss-endpoint: ${OSS_ENDPOINT:}
+    oss-bucket: ${OSS_BUCKET:}
+    oss-access-key: ${OSS_ACCESS_KEY:}
+    oss-secret-key: ${OSS_SECRET_KEY:}
+
+logging:
+  level:
+    com.example.bedtime: debug

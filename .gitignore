@@ -1,0 +1,37 @@
+# === 后端与基础设施 ===
+.env
+backend/.env
+backend/target/
+backend/logs/
+*.log
+
+# === Spring Boot ===
+backend/HELP.md
+backend/.mvn/
+backend/mvnw
+backend/mvnw.cmd
+
+# === App (Expo / React Native) ===
+app/node_modules/
+app/.expo/
+app/dist/
+app/web-build/
+app/*.jks
+app/*.keystore
+app/credentials.json
+app/eas.json.local
+# iOS
+app/ios/
+# Android 构建产物
+app/android/app/build/
+app/android/build/
+app/android/.gradle/
+
+# === IDE ===
+.idea/
+.vscode/
+*.iml
+
+# === OS ===
+.DS_Store
+Thumbs.db

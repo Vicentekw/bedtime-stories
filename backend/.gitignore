@@ -1,0 +1,27 @@
+# 复制为 .env 并填写真实值
+.env
+
+# 后端
+backend/target/
+backend/logs/
+*.log
+backend/HELP.md
+backend/.mvn/
+backend/mvnw
+backend/mvnw.cmd
+
+# App
+app/node_modules/
+app/.expo/
+app/dist/
+app/web-build/
+app/*.jks
+app/*.keystore
+app/credentials.json
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
