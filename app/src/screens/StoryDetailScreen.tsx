@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,11 +12,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { theme } from '@/config';
+import { theme, SLEEP_TIMER_OPTIONS } from '@/config';
 import { API_BASE_URL } from '@/config';
 import { GradientBackground } from '@/components/GradientBackground';
+import SleepTimer from '@/components/SleepTimer';
 import { getStoryPages, getStory, toggleFavorite, recordHistory } from '@/api';
 import { pagesSpeaker } from '@/utils/tts';
+import { DEFAULT_TTS_SPEED } from '@/config';
 import { ApiError } from '@/utils/request';
 import type { StoryPage, Story } from '@/types';
 
@@ -39,12 +41,67 @@ export default function StoryDetailScreen({ route }: any) {
   const [favorited, setFavorited] = useState(false);
   const [togglingFav, setTogglingFav] = useState(false);
 
+  // ---- 睡眠定时 ----
+  const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
+  const [sleepRemaining, setSleepRemaining] = useState(0); // 秒
+  const sleepEndAtRef = useRef<number>(0); // 定时归零的绝对时间戳（ms）
+  const sleepTickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const speedSlowedRef = useRef(false); // 是否已放缓语速
+
+  // ---- 夜间模式 ----
+  const [nightMode, setNightMode] = useState(false);
+
+  /** 清理睡眠定时器 */
+  const clearSleepTimer = useCallback(() => {
+    if (sleepTickRef.current) {
+      clearInterval(sleepTickRef.current);
+      sleepTickRef.current = null;
+    }
+    setSleepMinutes(null);
+    setSleepRemaining(0);
+    sleepEndAtRef.current = 0;
+    // 恢复正常语速
+    if (speedSlowedRef.current) {
+      pagesSpeaker.setSpeed(DEFAULT_TTS_SPEED);
+      speedSlowedRef.current = false;
+    }
+  }, []);
+
+  /** 开启睡眠定时 */
+  const startSleepTimer = useCallback((min: number) => {
+    // 清掉旧的
+    if (sleepTickRef.current) clearInterval(sleepTickRef.current);
+    const totalSec = min * 60;
+    setSleepMinutes(min);
+    setSleepRemaining(totalSec);
+    sleepEndAtRef.current = Date.now() + totalSec * 1000;
+    speedSlowedRef.current = false;
+    sleepTickRef.current = setInterval(() => {
+      const remain = Math.max(0, Math.round((sleepEndAtRef.current - Date.now()) / 1000));
+      setSleepRemaining(remain);
+      // 最后 60 秒放缓语速
+      if (remain <= 60 && remain > 0 && !speedSlowedRef.current) {
+        pagesSpeaker.setSpeed(0.7);
+        speedSlowedRef.current = true;
+      }
+      if (remain <= 0) {
+        // 归零：停止朗读
+        pagesSpeaker.stop();
+        setPlaying(false);
+        clearSleepTimer();
+        Alert.alert('宝贝该睡啦', '故事讲完啦，晚安~🌙', [{ text: '好的' }]);
+      }
+    }, 1000);
+  }, [clearSleepTimer]);
+
   useEffect(() => {
     if (finalStoryId) {
       loadData(finalStoryId);
     }
     return () => {
       pagesSpeaker.stop();
+      // 清理睡眠定时器，避免卸载后 setState / 泄漏
+      if (sleepTickRef.current) clearInterval(sleepTickRef.current);
     };
   }, []);
 
@@ -108,6 +165,8 @@ export default function StoryDetailScreen({ route }: any) {
       onPageChange: (i) => scrollToPage(i),
       onComplete: () => {
         setPlaying(false);
+        // 讲完自然结束，若睡眠定时还在跑一并清掉
+        if (sleepTickRef.current) clearSleepTimer();
         Alert.alert('讲完啦', '宝贝该睡觉啦，晚安~', [{ text: '好的' }]);
       },
       onError: () => setPlaying(false),
@@ -117,6 +176,7 @@ export default function StoryDetailScreen({ route }: any) {
   const stopPlay = () => {
     pagesSpeaker.stop();
     setPlaying(false);
+    // 手动停止不影响睡眠定时（用户可能想定时再续），保留定时
   };
 
   /** 上一页 / 下一页 */
@@ -160,15 +220,27 @@ export default function StoryDetailScreen({ route }: any) {
 
   return (
     <GradientBackground>
-      <SafeAreaView style={styles.container}>
-        {/* 标题栏 */}
-        <View style={styles.header}>
+      <SafeAreaView style={[styles.container, nightMode && styles.containerNight]}>
+      {/* 标题栏 */}
+      <View style={[styles.header, nightMode && styles.headerNight]}>
         <View style={styles.headerText}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={[styles.title, nightMode && styles.titleNight]} numberOfLines={1}>
             {story?.title || '晚安故事'}
           </Text>
-          <Text style={styles.meta}>📖 约 {minutes} 分钟 · 共 {pages.length} 页</Text>
+          <Text style={[styles.meta, nightMode && styles.metaNight]}>📖 约 {minutes} 分钟 · 共 {pages.length} 页</Text>
         </View>
+        {/* 夜间模式切换 */}
+        <Pressable
+          style={styles.iconBtn}
+          onPress={() => setNightMode((v) => !v)}
+          hitSlop={8}
+        >
+          <Ionicons
+            name={nightMode ? 'sunny' : 'moon'}
+            size={24}
+            color={nightMode ? theme.colors.accent : theme.colors.textSecondary}
+          />
+        </Pressable>
         <Pressable
           style={styles.favBtn}
           onPress={handleToggleFavorite}
@@ -178,7 +250,7 @@ export default function StoryDetailScreen({ route }: any) {
           <Ionicons
             name={favorited ? 'heart' : 'heart-outline'}
             size={26}
-            color={favorited ? theme.colors.danger : theme.colors.textSecondary}
+            color={favorited ? theme.colors.danger : (nightMode ? '#C9BEE0' : theme.colors.textSecondary)}
           />
         </Pressable>
       </View>
@@ -210,32 +282,46 @@ export default function StoryDetailScreen({ route }: any) {
                   <Text style={styles.imageEmoji}>🌙</Text>
                 </View>
               )}
+              {/* 夜间模式插图降亮叠层 */}
+              {nightMode && <View style={styles.imageDim} pointerEvents="none" />}
             </View>
             {/* 文字 */}
             <View style={styles.textWrap}>
               <Text
                 style={[
                   styles.pageText,
+                  nightMode && styles.pageTextNight,
                   playing && currentPage === i && styles.pageTextActive,
+                  playing && currentPage === i && nightMode && styles.pageTextActiveNight,
                 ]}
               >
                 {page.text}
               </Text>
             </View>
             {/* 页码 */}
-            <Text style={styles.pageNo}>{i + 1} / {pages.length}</Text>
+            <Text style={[styles.pageNo, nightMode && styles.pageNoNight]}>{i + 1} / {pages.length}</Text>
           </View>
         ))}
       </ScrollView>
 
+      {/* 睡眠定时器（控制栏上方） */}
+      <SleepTimer
+        active={sleepMinutes !== null}
+        minutes={sleepMinutes}
+        remainingSec={sleepRemaining}
+        onSelect={startSleepTimer}
+        onCancel={clearSleepTimer}
+        nightMode={nightMode}
+      />
+
       {/* 播放控制条 */}
-      <View style={styles.controlBar}>
+      <View style={[styles.controlBar, nightMode && styles.controlBarNight]}>
         <Pressable
-          style={[styles.ctrlBtn, currentPage === 0 && styles.ctrlBtnDisabled]}
+          style={[styles.ctrlBtn, currentPage === 0 && styles.ctrlBtnDisabled, nightMode && styles.ctrlBtnNight]}
           onPress={goPrev}
           disabled={currentPage === 0}
         >
-          <Text style={styles.ctrlText}>◀ 上一页</Text>
+          <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>◀ 上一页</Text>
         </Pressable>
 
         <Pressable
@@ -249,11 +335,12 @@ export default function StoryDetailScreen({ route }: any) {
           style={[
             styles.ctrlBtn,
             currentPage === pages.length - 1 && styles.ctrlBtnDisabled,
+            nightMode && styles.ctrlBtnNight,
           ]}
           onPress={goNext}
           disabled={currentPage === pages.length - 1}
         >
-          <Text style={styles.ctrlText}>下一页 ▶</Text>
+          <Text style={[styles.ctrlText, nightMode && styles.ctrlTextNight]}>下一页 ▶</Text>
         </Pressable>
       </View>
       </SafeAreaView>
@@ -264,6 +351,9 @@ export default function StoryDetailScreen({ route }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  containerNight: {
+    backgroundColor: '#15102B', // 深紫黑，覆盖亮渐变
   },
   center: {
     flex: 1,
@@ -292,6 +382,9 @@ const styles = StyleSheet.create({
   favBtn: {
     padding: theme.spacing.xs,
     marginLeft: theme.spacing.sm,
+  },
+  iconBtn: {
+    padding: theme.spacing.xs,
   },
   title: {
     color: theme.colors.text,
@@ -327,6 +420,11 @@ const styles = StyleSheet.create({
   },
   imageEmoji: {
     fontSize: 80,
+  },
+  imageDim: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: 'rgba(20,15,40,0.35)',
   },
   textWrap: {
     flex: 1,
@@ -392,5 +490,37 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: theme.fontSize.md,
     fontWeight: '700',
+  },
+
+  // ===== 夜间模式样式（局部覆盖亮主题）=====
+  headerNight: {
+    backgroundColor: '#1F1738',
+    borderBottomColor: 'rgba(255,255,255,0.08)',
+  },
+  titleNight: {
+    color: '#F0E9FF',
+  },
+  metaNight: {
+    color: '#A99BC2',
+  },
+  pageTextNight: {
+    color: '#D8CFF0',
+  },
+  pageTextActiveNight: {
+    color: theme.colors.accent, // 橙色在深底上仍醒目
+  },
+  pageNoNight: {
+    color: '#8A7BA8',
+  },
+  controlBarNight: {
+    backgroundColor: '#1F1738',
+    borderTopColor: 'rgba(255,255,255,0.08)',
+  },
+  ctrlBtnNight: {
+    backgroundColor: '#2A1F4A',
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  ctrlTextNight: {
+    color: '#E8E0F5',
   },
 });

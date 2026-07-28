@@ -189,6 +189,14 @@ class PagesSpeaker {
     }
   }
 
+  /**
+   * 运行时调整语速（不中断当前朗读，下一段起生效）。
+   * 用于睡眠定时归零前的"语速放缓"哄睡过渡。
+   */
+  setSpeed(speed: number) {
+    this.speed = speed;
+  }
+
   stop() {
     this.isSpeaking = false;
     this.currentIndex = 0;
